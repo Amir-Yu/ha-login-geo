@@ -1,6 +1,7 @@
 # Login Geo for Home Assistant
 
 [![hacs](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz/docs/faq/custom_repositories)
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/R5W72C4HNU)
 
 Home Assistant tells you *"Login attempt or request with invalid authentication from 147.234.101.244"*, and nothing more. **Login Geo** tells you where that IP is: country, city, network and ISP. It can also react when the attempt comes from a country where nobody in your household is.
 
@@ -12,7 +13,9 @@ Home Assistant tells you *"Login attempt or request with invalid authentication 
 
 ## Install
 
-1. In HACS, go to **⋮ → Custom repositories**, add `https://github.com/Amir-Yu/ha-login-geo` as an **Integration**, then install **Login Geo**.
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Amir-Yu&repository=ha-login-geo&category=integration)
+
+1. Click the button above, then install **Login Geo**. Or, in HACS, go to **⋮ → Custom repositories**, add `https://github.com/Amir-Yu/ha-login-geo` as an **Integration**, then install **Login Geo**.
 2. Restart Home Assistant.
 3. Get a free MaxMind account at <https://www.maxmind.com/en/geolite2/signup>. Then go to **Account → Manage License Keys → Generate new license key**.
 4. In Home Assistant, go to **Settings → Devices & services → Add integration → Login Geo**, and enter your **Account ID** and **License key**.
