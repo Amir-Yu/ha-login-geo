@@ -1,0 +1,52 @@
+blueprint:
+  name: "Login Geo: failed login from a country that is not allowed"
+  description: >-
+    Runs your actions when Login Geo sees a failed Home Assistant login from a
+    country that is not on its allow-list. In your actions you can use the
+    variables ip, country, country_iso, city, as_org, banned and
+    allowed_countries (for example "{{ ip }} from {{ country }}").
+  domain: automation
+  source_url: https://github.com/Amir-Yu/ha-login-geo/blob/main/blueprints/automation/login_geo/non_allowed_country.yaml
+  input:
+    only_countries:
+      name: Only these countries
+      description: >-
+        Two-letter country codes (for example RU, CN). Leave empty to react to
+        every country that is not allowed.
+      default: []
+      selector:
+        select:
+          options: []
+          multiple: true
+          custom_value: true
+    actions:
+      name: Actions
+      description: What to do, for example send a phone notification.
+      selector:
+        action: {}
+
+mode: queued
+max: 20
+
+triggers:
+  - trigger: event
+    event_type: login_geo_failed_login
+    event_data:
+      allowed: false
+
+variables:
+  only_countries: !input only_countries
+  ip: "{{ trigger.event.data.ip }}"
+  country: "{{ trigger.event.data.country }}"
+  country_iso: "{{ trigger.event.data.country_iso }}"
+  city: "{{ trigger.event.data.city }}"
+  as_org: "{{ trigger.event.data.as_org }}"
+  banned: "{{ trigger.event.data.banned }}"
+  allowed_countries: "{{ trigger.event.data.allowed_countries }}"
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ only_countries | length == 0 or country_iso in (only_countries | map("upper") | list) }}
+
+actions: !input actions

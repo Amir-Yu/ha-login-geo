@@ -1,0 +1,114 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect MaxMind GeoLite",
+        "description": "Login Geo looks up the IP of every failed Home Assistant login in MaxMind's free GeoLite web service. Create a free account at maxmind.com/en/geolite2/signup, then generate a license key under Account > Manage License Keys.",
+        "data": {
+          "account_id": "Account ID",
+          "license_key": "License key"
+        }
+      },
+      "reauth_confirm": {
+        "title": "MaxMind rejected the license key",
+        "description": "Enter a new license key for the same MaxMind account.",
+        "data": {
+          "license_key": "License key"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "MaxMind rejected the account ID or license key.",
+      "cannot_connect": "Could not reach MaxMind. Check the internet connection and try again."
+    },
+    "abort": {
+      "single_instance_allowed": "Login Geo is already set up.",
+      "reauth_successful": "The license key was updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Login Geo options",
+        "data": {
+          "replace_notification": "Replace Home Assistant's failed-login notification with the enriched one",
+          "detail": "Lookup detail",
+          "persons": "People whose location sets the allowed countries (empty = everyone)",
+          "trip_days": "Days a trip country stays allowed after the person leaves",
+          "use_login_ips": "Also allow countries that users recently logged in from",
+          "extra_countries": "Always-allowed extra countries",
+          "reaction": "Failed login from a country that is not allowed"
+        },
+        "data_description": {
+          "trip_days": "0 means only while someone is there.",
+          "use_login_ips": "Uses extra MaxMind lookups every 6 hours.",
+          "reaction": "Banning uses Home Assistant's own ban list (ip_bans.yaml). It works unless you set `ip_ban_enabled: false` under `http:`."
+        }
+      }
+    }
+  },
+  "selector": {
+    "detail": {
+      "options": {
+        "city": "Country, city and network",
+        "country": "Country only"
+      }
+    },
+    "reaction": {
+      "options": {
+        "notify": "Notify only",
+        "ban": "Ban the IP"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "last_failed_login": {
+        "name": "Last failed login"
+      },
+      "failed_logins": {
+        "name": "Failed logins"
+      },
+      "allowed_countries": {
+        "name": "Allowed countries"
+      },
+      "maxmind_lookups_today": {
+        "name": "MaxMind lookups today"
+      }
+    }
+  },
+  "issues": {
+    "home_country_missing": {
+      "title": "Login Geo needs your home country",
+      "description": "Your home country is always on Login Geo's allow-list, but it is not set. Set it under Settings > System > General."
+    },
+    "ban_unavailable": {
+      "title": "Login Geo cannot ban IPs",
+      "description": "Login Geo is set to ban IPs from countries that are not allowed, but Home Assistant's ban list is turned off. Remove `ip_ban_enabled: false` from the `http:` section of configuration.yaml (or set it to true) and restart. Until then, Login Geo only notifies."
+    }
+  },
+  "services": {
+    "lookup_ip": {
+      "name": "Look up IP",
+      "description": "Look up an IP address in MaxMind GeoLite. Counts against the daily lookup limit.",
+      "fields": {
+        "ip": {
+          "name": "IP address",
+          "description": "IPv4 or IPv6 address."
+        }
+      }
+    },
+    "refresh_allowed_countries": {
+      "name": "Refresh allowed countries",
+      "description": "Rebuild the allow-list from home country, people's locations and (if enabled) users' login IPs."
+    }
+  },
+  "exceptions": {
+    "invalid_ip": {
+      "message": "\"{ip}\" is not a valid IP address."
+    },
+    "not_loaded": {
+      "message": "Login Geo is not set up."
+    }
+  }
+}

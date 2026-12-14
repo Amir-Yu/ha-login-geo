@@ -1,0 +1,9 @@
+{
+  "city": {"geoname_id": 293397, "names": {"en": "Tel Aviv"}},
+  "continent": {"code": "AS", "geoname_id": 6255147, "names": {"en": "Asia"}},
+  "country": {"geoname_id": 294640, "iso_code": "IL", "names": {"en": "Israel"}},
+  "location": {"accuracy_radius": 20, "latitude": 32.0809, "longitude": 34.7806, "time_zone": "Asia/Jerusalem"},
+  "registered_country": {"geoname_id": 294640, "iso_code": "IL", "names": {"en": "Israel"}},
+  "subdivisions": [{"geoname_id": 293396, "iso_code": "TA", "names": {"en": "Tel Aviv"}}],
+  "traits": {"ip_address": "147.234.101.244", "network": "147.234.0.0/16", "autonomous_system_number": 8551, "autonomous_system_organization": "Bezeq International Ltd."}
+}

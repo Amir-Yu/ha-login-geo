@@ -1,0 +1,6 @@
+{
+  "services": {
+    "lookup_ip": {"service": "mdi:map-search"},
+    "refresh_allowed_countries": {"service": "mdi:earth-plus"}
+  }
+}

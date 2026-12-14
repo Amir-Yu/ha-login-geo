@@ -1,0 +1,110 @@
+# Home Assistant package: add MaxMind GeoLite2 info to failed-login alerts.
+#
+# Setup:
+#   1. Make a free MaxMind GeoLite account: https://www.maxmind.com/en/geolite2/signup
+#      Then Account > Manage License Keys > Generate new license key.
+#   2. secrets.yaml:
+#        maxmind_account_id: "1234567"
+#        maxmind_license_key: "xxxxxxxxxxxxxxxx"
+#   3. configuration.yaml:
+#        homeassistant:
+#          packages: !include_dir_named packages
+#      and copy this file to /config/packages/login_geoip.yaml
+#   4. Restart Home Assistant.
+#
+# This uses the GeoLite web service (free tier: 1,000 lookups a day), so there is
+# no .mmdb database to download or keep up to date.
+
+rest_command:
+  geolite_lookup:
+    # "city" gives country, city, continent, and network info.
+    # Use /country/ for country only.
+    url: "https://geolite.info/geoip/v2.1/city/{{ ip }}"
+    method: GET
+    username: !secret maxmind_account_id
+    password: !secret maxmind_license_key
+    timeout: 10
+
+automation:
+  - id: login_failure_geoip
+    alias: "Security: failed login, look up the IP's location"
+    mode: queued
+    max: 10
+    triggers:
+      - trigger: persistent_notification
+        notification_id: http-login
+        update_type:
+          - added
+    variables:
+      ip: >-
+        {{ (trigger.notification.message
+            | regex_findall('from ([0-9A-Fa-f:.]+)')
+            | first) | default('') }}
+    conditions:
+      - condition: template
+        value_template: "{{ ip != '' }}"
+    actions:
+      - action: rest_command.geolite_lookup
+        data:
+          ip: "{{ ip }}"
+        response_variable: geo
+        continue_on_error: true
+
+      - variables:
+          ok: "{{ geo is defined and geo.status == 200 }}"
+          g: "{{ geo.content if ok else {} }}"
+          country: "{{ g.get('country', {}).get('names', {}).get('en', 'Unknown') }}"
+          iso: "{{ g.get('country', {}).get('iso_code', '??') }}"
+          city: "{{ g.get('city', {}).get('names', {}).get('en', '') }}"
+          region: >-
+            {{ (g.get('subdivisions') or [{}])[0].get('names', {}).get('en', '') }}
+          continent: "{{ g.get('continent', {}).get('names', {}).get('en', '') }}"
+          registered: >-
+            {{ g.get('registered_country', {}).get('names', {}).get('en', '') }}
+          network: "{{ g.get('traits', {}).get('network', '') }}"
+          asn: "{{ g.get('traits', {}).get('autonomous_system_number', '') }}"
+          asorg: "{{ g.get('traits', {}).get('autonomous_system_organization', '') }}"
+          accuracy: "{{ g.get('location', {}).get('accuracy_radius', '') }}"
+          lat: "{{ g.get('location', {}).get('latitude', '') }}"
+          lon: "{{ g.get('location', {}).get('longitude', '') }}"
+          err: >-
+            {{ '' if ok else
+               (geo.content.get('error', 'HTTP ' ~ geo.status)
+                if geo is defined and geo.content is mapping
+                else 'lookup failed') }}
+
+      # Replace HA's own notification with an enriched one (same id).
+      - action: persistent_notification.create
+        data:
+          notification_id: http-login
+          title: "Failed login from {{ country }} ({{ iso }})"
+          message: >-
+            {{ trigger.notification.message }}
+
+
+            **IP:** {{ ip }}
+            {% if ok %}
+            **Country:** {{ country }} ({{ iso }}){% if continent %}, {{ continent }}{% endif %}
+
+            {% if city or region %}**Place:** {{ [city, region] | select | join(', ') }}{% if accuracy %} (±{{ accuracy }} km){% endif %}
+            {% endif %}
+            {% if registered and registered != country %}**Registered in:** {{ registered }}
+            {% endif %}
+            {% if network %}**Network:** {{ network }}
+            {% endif %}
+            {% if asorg or asn %}**ISP / ASN:** {{ asorg }}{% if asn %} (AS{{ asn }}){% endif %}
+            {% endif %}
+            {% if lat and lon %}[Map](https://www.openstreetmap.org/?mlat={{ lat }}&mlon={{ lon }}&zoom=8)
+            {% endif %}
+            {% else %}
+            **Geo lookup:** {{ err }}
+            {% endif %}
+            [More on this IP](https://www.abuseipdb.com/check/{{ ip }})
+
+      # Optional: push to your phone too. Replace with your notify service.
+      # - action: notify.mobile_app_your_phone
+      #   data:
+      #     title: "HA failed login: {{ ip }}"
+      #     message: >-
+      #       {{ country }} ({{ iso }}){% if city %}, {{ city }}{% endif %}
+      #       {% if asorg %} · {{ asorg }}{% endif %}

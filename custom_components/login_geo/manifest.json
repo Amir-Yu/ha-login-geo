@@ -1,0 +1,14 @@
+{
+  "domain": "login_geo",
+  "name": "Login Geo",
+  "codeowners": ["@Amir-Yu"],
+  "config_flow": true,
+  "dependencies": ["http", "persistent_notification", "person"],
+  "documentation": "https://github.com/Amir-Yu/ha-login-geo",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/Amir-Yu/ha-login-geo/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

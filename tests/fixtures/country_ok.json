@@ -1,0 +1,6 @@
+{
+  "continent": {"code": "EU", "geoname_id": 6255148, "names": {"en": "Europe"}},
+  "country": {"geoname_id": 2017370, "iso_code": "RU", "names": {"en": "Russia"}},
+  "registered_country": {"geoname_id": 2017370, "iso_code": "RU", "names": {"en": "Russia"}},
+  "traits": {"ip_address": "5.255.255.5", "network": "5.255.255.0/24"}
+}
