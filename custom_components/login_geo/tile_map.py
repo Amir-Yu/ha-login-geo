@@ -27,7 +27,7 @@ import aiohttp
 _LOGGER = logging.getLogger(__name__)
 
 TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-USER_AGENT = "HomeAssistant-LoginGeo/0.1 (+https://github.com/Amir-Yu/ha-login-geo)"
+USER_AGENT = "HomeAssistant-LoginGeo/0.2 (+https://github.com/Amir-Yu/ha-login-geo)"
 TIMEOUT = aiohttp.ClientTimeout(total=8)
 TILE = 256
 WIDTH = 600
