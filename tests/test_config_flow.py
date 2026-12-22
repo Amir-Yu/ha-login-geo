@@ -19,6 +19,7 @@ from custom_components.login_geo.const import (
     OPT_PERSONS,
     OPT_REACTION,
     OPT_REPLACE_NOTIFICATION,
+    OPT_STREET_MAP,
     OPT_TRIP_DAYS,
     OPT_USE_LOGIN_IPS,
 )
@@ -97,6 +98,7 @@ async def test_options_flow_saves_all_keys(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.FORM
     opts = {
         OPT_REPLACE_NOTIFICATION: False,
+        OPT_STREET_MAP: False,
         OPT_DETAIL: "country",
         OPT_PERSONS: ["person.amir"],
         OPT_USE_LOGIN_IPS: True,

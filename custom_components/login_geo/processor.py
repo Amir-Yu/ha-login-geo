@@ -11,6 +11,7 @@ from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -23,6 +24,7 @@ from .const import (
     OPT_DETAIL,
     OPT_REACTION,
     OPT_REPLACE_NOTIFICATION,
+    OPT_STREET_MAP,
     REACTION_BAN,
     SIGNAL_UPDATED,
     get_option,
@@ -34,7 +36,10 @@ from .ha_compat import (
     login_ips,
     protected_ips_known,
 )
+from .geo_offline import async_get_locator
 from .log_watch import FailedLogin
+from .map_render import render_map_svg, svg_data_uri
+from .tile_map import TileMapper
 from .maxmind import GeoResult, MaxMindClient, is_local_ip
 
 _LOGGER = logging.getLogger(__name__)
@@ -139,6 +144,8 @@ class LoginProcessor:
         self.stats = Stats()
         self._store: Store[dict[str, Any]] = Store(hass, 1, STATS_KEY)
         self._recent: dict[str, LoginReport] = {}
+        self._maps: dict[tuple[float, float], str] = {}
+        self._tiles = TileMapper(async_get_clientsession(hass), hass.async_add_executor_job)
 
     # ---- stats storage -------------------------------------------------
     async def async_load(self) -> None:
@@ -202,6 +209,7 @@ class LoginProcessor:
         self._recent[failed.ip] = report
         if len(self._recent) > 500:
             self._recent.pop(next(iter(self._recent)))
+        await self._prepare_map(report)
         self._count(report)
         self.stats.last = report
         self.hass.bus.async_fire(EVENT_FAILED_LOGIN, report.event_data())
@@ -278,12 +286,44 @@ class LoginProcessor:
         key = _country_key(report)
         self.stats.by_country[key] = self.stats.by_country.get(key, 0) + 1
 
+    async def _prepare_map(self, report: LoginReport) -> None:
+        """Draw the offline map for a located report and cache it by position."""
+        if report.latitude is None or report.longitude is None:
+            return
+        key = (report.latitude, report.longitude)
+        if key in self._maps or not get_option(self.entry, OPT_REPLACE_NOTIFICATION):
+            return
+        uri = None
+        if get_option(self.entry, OPT_STREET_MAP):
+            uri = await self._tiles.render(
+                report.latitude, report.longitude, report.accuracy_km
+            )
+        if uri is None:
+            try:
+                locator = await async_get_locator(self.hass)
+                svg = await self.hass.async_add_executor_job(
+                    render_map_svg,
+                    locator,
+                    report.latitude,
+                    report.longitude,
+                    report.country_iso,
+                    report.accuracy_km,
+                )
+            except Exception:
+                _LOGGER.exception("Login Geo: drawing the map for %s failed", report.ip)
+                return
+            uri = svg_data_uri(svg)
+        if len(self._maps) >= 50:
+            self._maps.pop(next(iter(self._maps)))
+        self._maps[key] = uri
+
     def _notify(self, report: LoginReport) -> None:
         if not get_option(self.entry, OPT_REPLACE_NOTIFICATION):
             return
         from .notification import format_notification  # noqa: PLC0415
 
-        title, message = format_notification(report)
+        map_uri = self._maps.get((report.latitude, report.longitude))
+        title, message = format_notification(report, map_uri)
         persistent_notification.async_create(self.hass, message, title, NOTIFICATION_ID)
 
     @callback

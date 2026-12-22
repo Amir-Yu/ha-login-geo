@@ -20,6 +20,7 @@ OPT_USE_LOGIN_IPS = "use_login_ips"
 OPT_TRIP_DAYS = "trip_days"
 OPT_EXTRA_COUNTRIES = "extra_countries"
 OPT_REACTION = "reaction"
+OPT_STREET_MAP = "street_map"
 
 DETAIL_CITY = "city"
 DETAIL_COUNTRY = "country"
@@ -28,6 +29,7 @@ REACTION_BAN = "ban"
 
 DEFAULTS: dict[str, Any] = {
     OPT_REPLACE_NOTIFICATION: True,
+    OPT_STREET_MAP: True,
     OPT_DETAIL: DETAIL_CITY,
     OPT_PERSONS: [],
     OPT_USE_LOGIN_IPS: False,

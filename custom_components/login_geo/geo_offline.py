@@ -42,7 +42,8 @@ class CountryLocator:
     """Find the country that contains a coordinate."""
 
     def __init__(
-        self, countries: list[tuple[str, tuple[float, float, float, float], list[Polygon]]]
+        self,
+        countries: list[tuple[str, tuple[float, float, float, float], list[Polygon]]],
     ) -> None:
         self._countries = countries
 
@@ -53,7 +54,11 @@ class CountryLocator:
         countries = []
         for feat in data["features"]:
             geom = feat["geometry"]
-            raw = [geom["coordinates"]] if geom["type"] == "Polygon" else geom["coordinates"]
+            raw = (
+                [geom["coordinates"]]
+                if geom["type"] == "Polygon"
+                else geom["coordinates"]
+            )
             polys: list[Polygon] = [
                 [[(pt[0], pt[1]) for pt in ring] for ring in poly] for poly in raw
             ]
@@ -63,6 +68,17 @@ class CountryLocator:
                 (feat["properties"]["iso"], (min(xs), min(ys), max(xs), max(ys)), polys)
             )
         return cls(countries)
+
+    def shapes_in(
+        self, bbox: tuple[float, float, float, float]
+    ) -> list[tuple[str, list[Polygon]]]:
+        """Countries (iso, polygons) whose bounding box touches (minx, miny, maxx, maxy)."""
+        minx, miny, maxx, maxy = bbox
+        return [
+            (iso, polys)
+            for iso, (cx0, cy0, cx1, cy1), polys in self._countries
+            if cx0 <= maxx and cx1 >= minx and cy0 <= maxy and cy1 >= miny
+        ]
 
     def country_at(self, lat: float, lon: float) -> str | None:
         """Return the ISO alpha-2 code at (lat, lon), or None (sea, no match)."""
@@ -79,5 +95,7 @@ async def async_get_locator(hass: HomeAssistant) -> CountryLocator:
     """Load the locator once and keep it in hass.data."""
     store = hass.data.setdefault(DOMAIN, {})
     if "locator" not in store:
-        store["locator"] = await hass.async_add_executor_job(CountryLocator.load, DATA_FILE)
+        store["locator"] = await hass.async_add_executor_job(
+            CountryLocator.load, DATA_FILE
+        )
     return store["locator"]

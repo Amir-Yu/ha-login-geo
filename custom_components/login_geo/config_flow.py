@@ -29,6 +29,7 @@ from .const import (
     OPT_PERSONS,
     OPT_REACTION,
     OPT_REPLACE_NOTIFICATION,
+    OPT_STREET_MAP,
     OPT_TRIP_DAYS,
     OPT_USE_LOGIN_IPS,
     REACTION_BAN,
@@ -137,6 +138,9 @@ class LoginGeoOptionsFlow(OptionsFlowWithReload):
                 vol.Required(
                     OPT_REPLACE_NOTIFICATION,
                     default=get_option(entry, OPT_REPLACE_NOTIFICATION),
+                ): selector.BooleanSelector(),
+                vol.Required(
+                    OPT_STREET_MAP, default=get_option(entry, OPT_STREET_MAP)
                 ): selector.BooleanSelector(),
                 vol.Required(
                     OPT_DETAIL, default=get_option(entry, OPT_DETAIL)

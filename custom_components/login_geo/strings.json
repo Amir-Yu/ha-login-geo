@@ -32,6 +32,7 @@
         "title": "Login Geo options",
         "data": {
           "replace_notification": "Replace Home Assistant's failed-login notification with the enriched one",
+          "street_map": "Show a street map (OpenStreetMap tiles) in the notification",
           "detail": "Lookup detail",
           "persons": "People whose location sets the allowed countries (empty = everyone)",
           "trip_days": "Days a trip country stays allowed after the person leaves",
@@ -40,6 +41,7 @@
           "reaction": "Failed login from a country that is not allowed"
         },
         "data_description": {
+          "street_map": "Home Assistant downloads a few map tiles of the area and draws the pin itself; your browser never contacts OpenStreetMap. Off, or if the tiles cannot be fetched, an offline border map is shown.",
           "trip_days": "0 means only while someone is there.",
           "use_login_ips": "Uses extra MaxMind lookups every 6 hours.",
           "reaction": "Banning uses Home Assistant's own ban list (ip_bans.yaml). It works unless you set `ip_ban_enabled: false` under `http:`."

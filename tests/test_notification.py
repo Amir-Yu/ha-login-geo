@@ -26,6 +26,7 @@ def test_format_city_detail() -> None:
     assert "abuseipdb.com/check/147.234.101.244" in msg
     assert "/auth/token" in msg and "curl/8.0" in msg
     assert "Allowed country" in msg
+    assert "<table>" in msg and "🇮🇱" in msg
 
 
 def test_format_country_only_omits_city_and_isp() -> None:
@@ -34,10 +35,27 @@ def test_format_country_only_omits_city_and_isp() -> None:
     title, msg = format_notification(r)
     assert title == "Failed login from Russia (RU)"
     assert "Place" not in msg and "ISP" not in msg and "openstreetmap" not in msg
-    assert "not on the allow-list" in msg
+    assert "Not on the allow-list" in msg and "IL" in msg
 
 
 def test_format_unknown_location() -> None:
     title, msg = format_notification(LoginReport(ip="8.8.8.8", error="quota_exhausted"))
     assert title == "Failed login from unknown location"
     assert "quota_exhausted" in msg
+
+
+def test_map_embedded_inline_without_external_image() -> None:
+    uri = "data:image/svg+xml;base64,AAAA"
+    _, msg = format_notification(_city(), uri)
+    assert f'<img src="{uri}"' in msg
+    _, plain = format_notification(_city())
+    assert "<img" not in plain
+
+
+def test_untrusted_fields_are_escaped() -> None:
+    r = _city()
+    r.user_agent = "<script>alert(1)</script>"
+    r.url = "/x?<b>"
+    _, msg = format_notification(r)
+    assert "<script>" not in msg and "&lt;script&gt;" in msg
+    assert "<b>" not in msg.split("/x?")[1].split("</code>")[0]

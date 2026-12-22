@@ -185,7 +185,7 @@ async def test_repeat_counts_without_lookup_and_reposts(hass, aioclient_mock) ->
     assert entry.runtime_data.stats.count == 2
     note = _notification(hass)
     assert note["title"] == "Failed login from Russia (RU)"
-    assert "**Attempts:** 2" in note["message"]
+    assert "Attempts" in note["message"] and "&nbsp;2&nbsp;" in note["message"]
 
 
 async def test_auth_error_starts_reauth(hass, aioclient_mock) -> None:
@@ -207,3 +207,43 @@ async def test_stats_survive_reload(hass, aioclient_mock) -> None:
     assert entry.runtime_data.stats.count == 1
     assert entry.runtime_data.stats.by_country == {"RU": 1}
     assert entry.runtime_data.stats.last.ip == RU_IP
+
+
+async def test_notification_has_inline_map(hass, aioclient_mock) -> None:
+    aioclient_mock.get(CITY + IL_IP, json=fx("city_ok.json"))
+    await setup_integration(hass)
+    emit_failed_login(IL_IP)
+    await hass.async_block_till_done()
+    assert '<img src="data:image/svg+xml;base64,' in _notification(hass)["message"]
+
+
+def _tile_png() -> bytes:
+    import io
+
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (256, 256), (200, 220, 200)).save(out, "PNG")
+    return out.getvalue()
+
+
+async def test_street_map_used_when_tiles_load(hass, aioclient_mock) -> None:
+    import re
+
+    aioclient_mock.get(CITY + IL_IP, json=fx("city_ok.json"))
+    aioclient_mock.get(re.compile(r"https://tile\.openstreetmap\.org/.*"), content=_tile_png())
+    await setup_integration(hass)
+    emit_failed_login(IL_IP)
+    await hass.async_block_till_done()
+    assert '<img src="data:image/jpeg;base64,' in _notification(hass)["message"]
+    tile_calls = [c for c in aioclient_mock.mock_calls if "tile.openstreetmap.org" in str(c[1])]
+    assert tile_calls and all("LoginGeo" in c[3]["User-Agent"] for c in tile_calls)
+
+
+async def test_street_map_off_uses_offline_map(hass, aioclient_mock) -> None:
+    aioclient_mock.get(CITY + IL_IP, json=fx("city_ok.json"))
+    await setup_integration(hass, **{"street_map": False})
+    emit_failed_login(IL_IP)
+    await hass.async_block_till_done()
+    assert "data:image/svg+xml" in _notification(hass)["message"]
+    assert not any("tile.openstreetmap.org" in str(c[1]) for c in aioclient_mock.mock_calls)

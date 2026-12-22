@@ -5,7 +5,8 @@
 
 Home Assistant tells you *"Login attempt or request with invalid authentication from 147.234.101.244"*, and nothing more. **Login Geo** tells you where that IP is: country, city, network and ISP. It can also react when the attempt comes from a country where nobody in your household is.
 
-- **Enriched notification:** HA's plain failed-login notification is replaced with one that shows country, city, ISP/ASN, a map link and an AbuseIPDB link.
+- **Enriched notification:** HA's plain failed-login notification is replaced with a styled one: an inline street map (Home Assistant fetches a few OpenStreetMap tiles and draws the pin itself, so your browser never contacts OSM; it falls back to an offline border map if the tiles are unavailable, and can be turned off in the options), country flag, city, ISP/ASN, an allowed / not-allowed badge, and an AbuseIPDB link.
+- **Activity / logbook:** every failed login is logged with its place, ISP and verdict, e.g. *Failed login from 212.117.136.141, Rishon LeTsiyyon, Israel (IL) · Partner Communications Ltd. (AS12400) · allowed country*.
 - **Dynamic allow-list:** allowed countries are your home country plus wherever your household's `person` entities are right now, worked out **offline** from their GPS. A trip country stays allowed for a number of days you choose after the person leaves.
 - **Optional auto-ban:** IPs from countries that aren't allowed can be added to Home Assistant's own ban list.
 - **Sensors, an event and a blueprint** for your own automations.
