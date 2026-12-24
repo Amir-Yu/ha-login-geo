@@ -105,6 +105,7 @@ async def test_options_flow_saves_all_keys(hass: HomeAssistant) -> None:
         OPT_TRIP_DAYS: 14,
         OPT_EXTRA_COUNTRIES: ["DE", "GR"],
         OPT_REACTION: "ban",
+        "ban_after": 5,
     }
     with patch(SETUP, return_value=True):
         result = await hass.config_entries.options.async_configure(result["flow_id"], opts)

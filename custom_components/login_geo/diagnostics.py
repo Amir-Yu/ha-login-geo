@@ -9,9 +9,21 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from . import LoginGeoConfigEntry
-from .const import CONF_ACCOUNT_ID, CONF_LICENSE_KEY
+from .const import CONF_ACCOUNT_ID, CONF_LICENSE_KEY, OPT_PERSONS
 
-TO_REDACT = {CONF_ACCOUNT_ID, CONF_LICENSE_KEY}
+TO_REDACT = {
+    CONF_ACCOUNT_ID,
+    CONF_LICENSE_KEY,
+    OPT_PERSONS,
+    "ip",
+    "city",
+    "region",
+    "latitude",
+    "longitude",
+    "network",
+    "url",
+    "user_agent",
+}
 
 
 async def async_get_config_entry_diagnostics(
@@ -22,7 +34,7 @@ async def async_get_config_entry_diagnostics(
     stats = data.stats
     return {
         "data": async_redact_data(dict(entry.data), TO_REDACT),
-        "options": dict(entry.options),
+        "options": async_redact_data(dict(entry.options), TO_REDACT),
         "home_country": hass.config.country,
         "allowed_countries": [
             {"iso": e.iso, "source": e.source}
@@ -31,7 +43,9 @@ async def async_get_config_entry_diagnostics(
         "stats": {
             "count": stats.count,
             "by_country": stats.by_country,
-            "last": stats.last.event_data() if stats.last else None,
+            "last": async_redact_data(stats.last.event_data(), TO_REDACT)
+            if stats.last
+            else None,
         },
         "quota": {
             "lookups_today": data.client.lookups_today,

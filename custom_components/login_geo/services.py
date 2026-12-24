@@ -9,6 +9,7 @@ import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN, OPT_DETAIL, get_option
 
@@ -47,11 +48,12 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def refresh(call: ServiceCall) -> None:
         await _entry(hass).runtime_data.allowlist.refresh()
 
-    hass.services.async_register(
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_LOOKUP_IP,
         lookup_ip,
         schema=vol.Schema({vol.Required("ip"): cv.string}),
         supports_response=SupportsResponse.ONLY,
     )
-    hass.services.async_register(DOMAIN, SERVICE_REFRESH, refresh)
+    async_register_admin_service(hass, DOMAIN, SERVICE_REFRESH, refresh)

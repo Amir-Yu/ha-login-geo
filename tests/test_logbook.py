@@ -13,15 +13,15 @@ from custom_components.login_geo.logbook import async_describe_events, describe
 
 from .helpers import CITY, emit_failed_login, fx, setup_integration
 
-IL_IP = "147.234.101.244"
+IL_IP = "8.8.4.4"
 
 
 def test_describe_city_event() -> None:
     text = describe(
-        {"ip": "1.2.3.4", "city": "Rishon LeTsiyyon", "country": "Israel", "country_iso": "IL",
+        {"ip": "1.2.3.4", "city": "Tel Aviv", "country": "Israel", "country_iso": "IL",
          "as_org": "Partner", "asn": 12400, "allowed": True}
     )
-    assert text == "Failed login from 1.2.3.4, Rishon LeTsiyyon, Israel (IL) · Partner (AS12400) · allowed country"
+    assert text == "Failed login from 1.2.3.4, Tel Aviv, Israel (IL) · Partner (AS12400) · allowed country"
 
 
 def test_describe_local_and_unknown() -> None:

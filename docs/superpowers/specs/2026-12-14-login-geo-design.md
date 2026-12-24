@@ -5,7 +5,7 @@ Status: draft, awaiting owner approval
 
 ## 1. Intent
 
-Home Assistant tells you "Login attempt or request with invalid authentication from 147.234.101.244" and nothing else. The owner wants to know at a glance **where** a failed login came from (mainly the country) and, optionally, to react to it automatically.
+Home Assistant tells you "Login attempt or request with invalid authentication from 8.8.4.4" and nothing else. The owner wants to know at a glance **where** a failed login came from (mainly the country) and, optionally, to react to it automatically.
 
 Login Geo is a **custom integration distributed through HACS**, so any HA user can install it with their **own free MaxMind GeoLite account**. It started as a YAML package prototype (`docs/prototype/login_geoip.yaml`) that worked by parsing the `http-login` notification and calling the GeoLite web service. This design turns that into a proper, configurable integration.
 

@@ -1,3 +1,7 @@
+# WARNING: old prototype, kept for reference only. Do NOT install it.
+# It reads the IP from the failed-login text, which contains the attacker's
+# reverse-DNS name, and renders that text as markdown. Use the integration.
+#
 # Home Assistant package: add MaxMind GeoLite2 info to failed-login alerts.
 #
 # Setup:

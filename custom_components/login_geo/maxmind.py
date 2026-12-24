@@ -3,17 +3,26 @@
 from __future__ import annotations
 
 import logging
+import math
+import re
+from collections import deque
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
-from datetime import date, datetime
-from ipaddress import IPv6Address, ip_address
+from dataclasses import asdict, dataclass, replace
+from datetime import date, datetime, timedelta
+from ipaddress import IPv6Address, ip_address, ip_network
 from typing import Any
 
 import aiohttp
 
 from homeassistant.util import dt as dt_util
 
-from .const import CACHE_TTL, DAILY_LIMIT, DETAIL_CITY, NON_LOGIN_CUTOFF
+from .const import (
+    CACHE_TTL,
+    DAILY_LIMIT,
+    DETAIL_CITY,
+    LOOKUPS_PER_MINUTE,
+    NON_LOGIN_CUTOFF,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -29,6 +38,9 @@ AUTH_CODES = {
     "PERMISSION_REQUIRED",
 }
 QUOTA_CODES = {"OUT_OF_QUERIES", "INSUFFICIENT_FUNDS"}
+MAX_TEXT = 200
+# Control characters, line separators and backticks: they break out of markdown.
+UNSAFE_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029`]")
 
 
 class InvalidAuth(Exception):
@@ -86,8 +98,29 @@ class GeoResult:
         return asdict(self)
 
 
+def clean_text(value: Any) -> str | None:
+    """One safe, capped line of text, or None."""
+    if not isinstance(value, str):
+        return None
+    return UNSAFE_CHARS.sub(" ", value).strip()[:MAX_TEXT] or None
+
+
+def _number(value: Any, kind: type) -> Any:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return kind(value) if math.isfinite(value) else None
+
+
 def _name(obj: dict[str, Any] | None) -> str | None:
-    return ((obj or {}).get("names") or {}).get("en")
+    return clean_text(((obj or {}).get("names") or {}).get("en"))
+
+
+def _cache_ip(ip: str) -> str:
+    """IPv6 users get a whole /64, so one lookup serves all of it."""
+    addr = ip_address(ip)
+    if isinstance(addr, IPv6Address):
+        return str(ip_network(f"{addr}/64", strict=False))
+    return ip
 
 
 def _parse(ip: str, data: dict[str, Any], detail: str) -> GeoResult:
@@ -95,7 +128,7 @@ def _parse(ip: str, data: dict[str, Any], detail: str) -> GeoResult:
     result = GeoResult(
         ip=ip,
         country=_name(data.get("country")),
-        country_iso=(data.get("country") or {}).get("iso_code"),
+        country_iso=clean_text((data.get("country") or {}).get("iso_code")),
         continent=_name(data.get("continent")),
         registered_country=_name(data.get("registered_country")),
     )
@@ -105,12 +138,12 @@ def _parse(ip: str, data: dict[str, Any], detail: str) -> GeoResult:
     subdivisions = data.get("subdivisions") or [{}]
     result.city = _name(data.get("city"))
     result.region = _name(subdivisions[0])
-    result.accuracy_km = location.get("accuracy_radius")
-    result.latitude = location.get("latitude")
-    result.longitude = location.get("longitude")
-    result.network = traits.get("network")
-    result.asn = traits.get("autonomous_system_number")
-    result.as_org = traits.get("autonomous_system_organization")
+    result.accuracy_km = _number(location.get("accuracy_radius"), int)
+    result.latitude = _number(location.get("latitude"), float)
+    result.longitude = _number(location.get("longitude"), float)
+    result.network = clean_text(traits.get("network"))
+    result.asn = _number(traits.get("autonomous_system_number"), int)
+    result.as_org = clean_text(traits.get("autonomous_system_organization"))
     return result
 
 
@@ -131,6 +164,7 @@ class MaxMindClient:
         self._day: date = dt_util.utcnow().date()
         self._lookups = 0
         self._exhausted = False
+        self._recent_logins: deque[datetime] = deque()
 
     def _roll(self) -> None:
         today = dt_util.utcnow().date()
@@ -186,14 +220,21 @@ class MaxMindClient:
             return GeoResult(ip=ip, local=True)
 
         now = dt_util.utcnow()
-        cached = self._cache.get((ip, detail))
+        key = (_cache_ip(ip), detail)
+        cached = self._cache.get(key)
         if cached and cached[0] > now:
-            return cached[1]
+            return replace(cached[1], ip=ip)
 
         if self.quota_exhausted or self.lookups_today >= DAILY_LIMIT:
             return GeoResult(ip=ip, error="quota_exhausted")
         if purpose != "login" and self.lookups_today >= NON_LOGIN_CUTOFF:
             return GeoResult(ip=ip, error="quota_reserved")
+        if purpose == "login":
+            while self._recent_logins and now - self._recent_logins[0] >= timedelta(minutes=1):
+                self._recent_logins.popleft()
+            if len(self._recent_logins) >= LOOKUPS_PER_MINUTE:
+                return GeoResult(ip=ip, error="rate_limited")
+            self._recent_logins.append(now)
 
         self._lookups += 1
         try:
@@ -216,7 +257,7 @@ class MaxMindClient:
             return GeoResult(ip=ip, error=code or f"HTTP {status}")
 
         result = _parse(ip, body, detail)
-        self._cache[(ip, detail)] = (now + CACHE_TTL, result)
+        self._cache[key] = (now + CACHE_TTL, result)
         if len(self._cache) > 2000:
             self._cache = {k: v for k, v in self._cache.items() if v[0] > now}
         return result

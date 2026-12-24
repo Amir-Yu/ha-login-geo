@@ -62,14 +62,14 @@ async def test_login_ips_any_age_and_window(hass: HomeAssistant) -> None:
     alice = await hass.auth.async_create_user("Alice")
     bob = await hass.auth.async_create_user("Bob")
     system = await hass.auth.async_create_system_user("Supervisor")
-    await _token(hass, alice, "147.234.1.1", timedelta(days=1))
+    await _token(hass, alice, "8.8.4.4", timedelta(days=1))
     await _token(hass, bob, "80.1.1.1", timedelta(days=40))
     sys_token = await hass.auth.async_create_refresh_token(system)
     sys_token.last_used_ip = "9.9.9.9"
     sys_token.last_used_at = dt_util.utcnow()
 
-    assert await ha_compat.login_ips(hass, None) == {"147.234.1.1", "80.1.1.1"}
-    assert await ha_compat.login_ips(hass, timedelta(days=7)) == {"147.234.1.1"}
+    assert await ha_compat.login_ips(hass, None) == {"8.8.4.4", "80.1.1.1"}
+    assert await ha_compat.login_ips(hass, timedelta(days=7)) == {"8.8.4.4"}
     assert ha_compat.protected_ips_known(hass) is True
 
 

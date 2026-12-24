@@ -1,13 +1,18 @@
 """Catch Home Assistant failed logins (spec 6.3).
 
 Main path: a logging handler on homeassistant.components.http.ban, whose warning
-carries the IP, requested URL and user agent. Fallback path: HA's own
-`http-login` persistent notification, used when the log text stops matching or
-when the user's logger config hides that warning.
+signals a failed login. Fallback path: HA's own `http-login` persistent
+notification, used when the user's logger config hides that warning.
+
+Both fire while the failing request is current, so the IP, URL and user agent
+come from the request itself. The message text contains the reverse-DNS name,
+which the attacker chooses: it is only parsed when there is no request, and
+such a result is never used to ban.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from collections.abc import Awaitable, Callable
@@ -16,10 +21,11 @@ from datetime import datetime
 
 from homeassistant.components import persistent_notification
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.http import current_request
 from homeassistant.util import dt as dt_util
 
 from .const import BAN_LOGGER, DEDUP_WINDOW, NOTIFICATION_ID
-from .maxmind import normalize_ip
+from .maxmind import clean_text, normalize_ip
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -28,19 +34,23 @@ OWN_TITLE_PREFIX = "Failed login from"
 URL_MARK = " Requested URL: '"
 UA_MARK = "'. ("
 NOTE_MARK = " See the log for details."
-MAX_TEXT = 200
 _HEAD = re.compile(
-    r"invalid authentication from (?P<host>.*) \((?P<ip>[0-9A-Fa-f:.]+)\)\.$"
+    r"invalid authentication from (?P<host>.*) \((?P<ip>[0-9A-Fa-f:.]+)\)\.$",
+    re.DOTALL,
 )
-_UNSAFE = re.compile(r"[\x00-\x1f\x7f`]")
 
 
 def _clean(text: str | None) -> str | None:
     """Make attacker-controlled text safe to show: no control chars or backticks, capped."""
-    if text is None or text == "None":
+    return None if text == "None" else clean_text(text)
+
+
+def clean_url(url: str | None) -> str | None:
+    """Like _clean, without the query string: it can hold tokens (authSig=...)."""
+    if url is None:
         return None
-    text = _UNSAFE.sub(" ", text).strip()
-    return text[:MAX_TEXT] or None
+    path, sep, query = url.partition("?")
+    return _clean(f"{path}?…" if query and query != "…" else path + sep)
 
 
 @dataclass
@@ -52,7 +62,8 @@ class FailedLogin:
     url: str | None = None
     user_agent: str | None = None
     source: str = "log"  # log | notification
-    suspicious: bool = False  # reverse-DNS name looked crafted: never ban
+    suspicious: bool = False  # reverse-DNS name looked crafted
+    verified: bool = False  # IP comes from the request: the only case we ban
 
 
 def parse_login_line(msg: str, source: str = "log") -> FailedLogin | None:
@@ -81,11 +92,28 @@ def parse_login_line(msg: str, source: str = "log") -> FailedLogin | None:
     return FailedLogin(
         ip=ip,
         host=None if normalize_ip(host) == ip else _clean(host),
-        url=_clean(url),
+        url=clean_url(url),
         user_agent=_clean(ua),
         source=source,
         suspicious=bool(re.search(r"[\s()]", host)),
     )
+
+
+def _current_failed_login(source: str) -> FailedLogin | None:
+    """The failing request HA is handling right now, if any."""
+    try:
+        request = current_request.get()
+        if request is None or not request.remote:
+            return None
+        return FailedLogin(
+            ip=normalize_ip(request.remote),
+            url=clean_url(str(request.rel_url)),
+            user_agent=_clean(request.headers.get("user-agent")),
+            source=source,
+            verified=True,
+        )
+    except Exception:  # noqa: BLE001
+        return None
 
 
 class _Handler(logging.Handler):
@@ -100,9 +128,15 @@ class _Handler(logging.Handler):
             return
         if MARKER not in msg:
             return
+        # Read now: the request is only current inside HA's logging call, and the
+        # notification fallback that follows needs to know whether we got it.
+        failed = _current_failed_login("log") or self._watcher.parse_log_message(msg)
+        self._watcher.fallback = failed is None
+        if failed is None:
+            return
         try:
             self._watcher.hass.loop.call_soon_threadsafe(
-                self._watcher.on_log_message, msg
+                self._watcher.on_failed_login, failed
             )
         except RuntimeError:
             # Event loop closed (shutdown): never raise into HA's logging call.
@@ -124,7 +158,9 @@ class FailedLoginWatcher:
         self._handler = _Handler(self)
         self._unsub_notifications: CALLBACK_TYPE | None = None
         self._recent: dict[str, datetime] = {}
-        self.fallback = False
+        self._tasks: set[asyncio.Task] = set()
+        self._format_warned = False
+        self.fallback = False  # the last log line could not be used
 
     def start(self) -> None:
         """Attach the log handler and the notification listener."""
@@ -139,6 +175,8 @@ class FailedLoginWatcher:
         if self._unsub_notifications is not None:
             self._unsub_notifications()
             self._unsub_notifications = None
+        for task in list(self._tasks):
+            task.cancel()
 
     @property
     def _log_active(self) -> bool:
@@ -146,22 +184,21 @@ class FailedLoginWatcher:
             logging.WARNING
         )
 
-    @callback
-    def on_log_message(self, msg: str) -> None:
-        """Handle a failed-login log line (event loop)."""
-        if self._unsub_notifications is None:
-            return
+    def parse_log_message(self, msg: str) -> FailedLogin | None:
+        """Text fallback for a log line with no current request."""
         failed = parse_login_line(msg)
-        if failed is None:
-            if not self.fallback:
-                self.fallback = True
-                _LOGGER.warning(
-                    "Login Geo: Home Assistant's failed-login log format changed; "
-                    "using the login notification instead (less detail). Message was: %s",
-                    msg,
-                )
-            return
-        if self.fallback:
+        if failed is None and not self._format_warned:
+            self._format_warned = True
+            _LOGGER.warning(
+                "Login Geo: Home Assistant's failed-login log format changed; "
+                "using the login notification for such lines"
+            )
+        return failed
+
+    @callback
+    def on_failed_login(self, failed: FailedLogin) -> None:
+        """Handle a failed login seen in the log (event loop)."""
+        if self._unsub_notifications is None:
             return
         self._dispatch(failed)
 
@@ -181,7 +218,9 @@ class FailedLoginWatcher:
         note = notifications.get(NOTIFICATION_ID)
         if note is None or (note.get("title") or "").startswith(OWN_TITLE_PREFIX):
             return
-        failed = parse_login_line(note.get("message") or "", source="notification")
+        failed = _current_failed_login("notification") or parse_login_line(
+            note.get("message") or "", source="notification"
+        )
         if failed is not None:
             self._dispatch(failed)
 
@@ -195,4 +234,7 @@ class FailedLoginWatcher:
             self._on_repeat(failed.ip)
             return
         self._recent[failed.ip] = now
-        self.hass.async_create_task(self._on_new(failed), eager_start=True)
+        task = self.hass.async_create_task(self._on_new(failed), eager_start=True)
+        if not task.done():
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)

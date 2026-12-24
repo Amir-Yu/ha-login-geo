@@ -2,7 +2,7 @@ lookup_ip:
   fields:
     ip:
       required: true
-      example: "147.234.101.244"
+      example: "8.8.8.8"
       selector:
         text:
 refresh_allowed_countries:

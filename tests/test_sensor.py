@@ -6,7 +6,7 @@ from homeassistant.helpers import entity_registry as er
 
 from .helpers import CITY, emit_failed_login, fx, setup_integration
 
-IL_IP = "147.234.101.244"
+IL_IP = "8.8.4.4"
 LAST = "sensor.login_geo_last_failed_login"
 COUNT = "sensor.login_geo_failed_logins"
 ALLOWED = "sensor.login_geo_allowed_countries"
@@ -57,4 +57,4 @@ async def test_allowed_countries_attributes(hass) -> None:
     assert state.state == "2"
     countries = state.attributes["countries"]
     assert [c["iso"] for c in countries] == ["IL", "GR"]
-    assert countries[1]["source"] == "person" and countries[1]["who"] == "person.x"
+    assert countries[1]["source"] == "person" and "who" not in countries[1]

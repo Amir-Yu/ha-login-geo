@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import logging
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
 from homeassistant.components.http.ban import KEY_BAN_MANAGER, IpBanManager
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.http import current_request
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.login_geo.const import BAN_LOGGER, CONF_ACCOUNT_ID, CONF_LICENSE_KEY, DOMAIN
@@ -29,8 +31,20 @@ def ha_line(ip: str, url: str = "/auth/login_flow/x", ua: str = "curl/8.0") -> s
     )
 
 
-def emit_failed_login(ip: str) -> None:
-    logging.getLogger(BAN_LOGGER).warning(ha_line(ip))
+@contextmanager
+def in_request(ip: str, url: str = "/auth/login_flow/x", ua: str = "curl/8.0"):
+    """HA logs a failed login while the request is current; do the same."""
+    request = SimpleNamespace(remote=ip, rel_url=url, headers={"user-agent": ua})
+    token = current_request.set(request)
+    try:
+        yield
+    finally:
+        current_request.reset(token)
+
+
+def emit_failed_login(ip: str, url: str = "/auth/login_flow/x", ua: str = "curl/8.0") -> None:
+    with in_request(ip, url, ua):
+        logging.getLogger(BAN_LOGGER).warning(ha_line(ip, url, ua))
 
 
 def set_ban_manager(hass: HomeAssistant, enabled: bool = True) -> IpBanManager | None:

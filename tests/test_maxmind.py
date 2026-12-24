@@ -45,7 +45,7 @@ def make(hass: HomeAssistant, **kw) -> MaxMindClient:
         ("fd00::1", True),
         ("::ffff:192.168.1.5", True),
         ("garbage", True),
-        ("147.234.101.244", False),
+        ("8.8.4.4", False),
         ("8.8.8.8", False),
         ("2001:4860:4860::8888", False),
     ],
@@ -55,13 +55,13 @@ def test_is_local_ip(ip: str, local: bool) -> None:
 
 
 async def test_lookup_city_parses_fields(hass, aioclient_mock: AiohttpClientMocker) -> None:
-    ip = "147.234.101.244"
+    ip = "8.8.4.4"
     aioclient_mock.get(CITY + ip, json=fx("city_ok.json"))
     r = await make(hass).lookup(ip)
     assert r.error is None
     assert r.local is False
     assert (r.country, r.country_iso, r.city, r.region) == ("Israel", "IL", "Tel Aviv", "Tel Aviv")
-    assert (r.asn, r.as_org, r.network) == (8551, "Bezeq International Ltd.", "147.234.0.0/16")
+    assert (r.asn, r.as_org, r.network) == (64500, "Example ISP Ltd.", "8.8.4.0/24")
     assert r.accuracy_km == 20
     assert r.continent == "Asia"
     assert r.registered_country == "Israel"
@@ -87,7 +87,7 @@ async def test_local_ip_skips_http(hass, aioclient_mock) -> None:
 
 
 async def test_cache_hits(hass, aioclient_mock, freezer: FrozenDateTimeFactory) -> None:
-    ip = "147.234.101.244"
+    ip = "8.8.4.4"
     aioclient_mock.get(CITY + ip, json=fx("city_ok.json"))
     c = make(hass)
     await c.lookup(ip)
@@ -99,7 +99,7 @@ async def test_cache_hits(hass, aioclient_mock, freezer: FrozenDateTimeFactory) 
 
 
 async def test_quota_reserve(hass, aioclient_mock) -> None:
-    ip = "147.234.101.244"
+    ip = "8.8.4.4"
     aioclient_mock.get(CITY + ip, json=fx("city_ok.json"))
     c = make(hass)
     c.lookups_today = 900

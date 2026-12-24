@@ -24,6 +24,7 @@ from .const import (
     DETAIL_CITY,
     DETAIL_COUNTRY,
     DOMAIN,
+    OPT_BAN_AFTER,
     OPT_DETAIL,
     OPT_EXTRA_COUNTRIES,
     OPT_PERSONS,
@@ -130,6 +131,7 @@ class LoginGeoOptionsFlow(OptionsFlowWithReload):
         """Show the options form."""
         if user_input is not None:
             user_input[OPT_TRIP_DAYS] = int(user_input[OPT_TRIP_DAYS])
+            user_input[OPT_BAN_AFTER] = int(user_input[OPT_BAN_AFTER])
             return self.async_create_entry(data=user_input)
 
         entry = self.config_entry
@@ -184,6 +186,13 @@ class LoginGeoOptionsFlow(OptionsFlowWithReload):
                     selector.SelectSelectorConfig(
                         options=[REACTION_NOTIFY, REACTION_BAN],
                         translation_key=OPT_REACTION,
+                    )
+                ),
+                vol.Required(
+                    OPT_BAN_AFTER, default=get_option(entry, OPT_BAN_AFTER)
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=1, max=20, step=1, mode=selector.NumberSelectorMode.BOX
                     )
                 ),
             }

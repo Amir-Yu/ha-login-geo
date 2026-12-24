@@ -15,7 +15,7 @@ from custom_components.login_geo.ha_compat import login_ips
 from custom_components.login_geo.log_watch import FailedLoginWatcher, parse_login_line
 from custom_components.login_geo.maxmind import normalize_ip
 
-from .helpers import CITY, fx, set_ban_manager, setup_integration
+from .helpers import CITY, emit_failed_login, fx, set_ban_manager, setup_integration
 
 PREFIX = "Login attempt or request with invalid authentication from "
 
@@ -59,7 +59,7 @@ async def test_suspicious_login_not_banned(hass, aioclient_mock) -> None:
     data = fx("city_ok.json")
     data["country"] = {"iso_code": "RU", "names": {"en": "Russia"}}
     aioclient_mock.get(CITY + "5.255.255.5", json=data)
-    await setup_integration(hass, **{OPT_REACTION: "ban"})
+    await setup_integration(hass, **{OPT_REACTION: "ban", "ban_after": 1})
     set_ban_manager(hass)
     events = async_capture_events(hass, EVENT_FAILED_LOGIN)
     logging.getLogger("homeassistant.components.http.ban").warning(
@@ -77,14 +77,12 @@ async def test_no_ban_without_allowlist_anchor(hass, aioclient_mock) -> None:
     data["country"] = {"iso_code": "RU", "names": {"en": "Russia"}}
     aioclient_mock.get(CITY + "5.255.255.5", json=data)
     hass.config.country = None
-    entry = await setup_integration(hass, **{OPT_REACTION: "ban"})
+    entry = await setup_integration(hass, **{OPT_REACTION: "ban", "ban_after": 1})
     hass.config.country = None
     set_ban_manager(hass)
     assert entry.runtime_data.allowlist.iso_list(dt_util.utcnow()) == []
     events = async_capture_events(hass, EVENT_FAILED_LOGIN)
-    logging.getLogger("homeassistant.components.http.ban").warning(
-        f"{PREFIX}5.255.255.5 (5.255.255.5). Requested URL: '/api/'. (curl)"
-    )
+    emit_failed_login("5.255.255.5")
     await hass.async_block_till_done()
     assert events[0].data["banned"] is False
 

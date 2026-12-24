@@ -20,7 +20,7 @@ from custom_components.login_geo.processor import LoginReport, should_ban
 from .helpers import CITY, emit_failed_login, fx, set_ban_manager, setup_integration
 
 RU_IP = "5.255.255.5"
-IL_IP = "147.234.101.244"
+IL_IP = "8.8.4.4"
 EVENT_KEYS = {
     "ip", "local", "country", "country_iso", "continent", "region", "city",
     "accuracy_km", "latitude", "longitude", "network", "asn", "as_org",
@@ -68,7 +68,7 @@ async def test_handle_allowed_country_fires_event_no_ban(hass, aioclient_mock) -
     aioclient_mock.get(CITY + IL_IP, json=fx("city_ok.json"))
     set_ban_manager(hass)
     events = async_capture_events(hass, EVENT_FAILED_LOGIN)
-    entry = await setup_integration(hass, **{OPT_REACTION: "ban"})
+    entry = await setup_integration(hass, **{OPT_REACTION: "ban", "ban_after": 1})
     emit_failed_login(IL_IP)
     await hass.async_block_till_done()
     assert len(events) == 1
@@ -95,7 +95,7 @@ async def test_handle_foreign_country_notify_mode(hass, aioclient_mock) -> None:
 
 async def test_handle_foreign_country_ban_mode(hass, aioclient_mock) -> None:
     aioclient_mock.get(CITY + RU_IP, json=_ru_city())
-    await setup_integration(hass, **{OPT_REACTION: "ban"})
+    await setup_integration(hass, **{OPT_REACTION: "ban", "ban_after": 1})
     manager = set_ban_manager(hass)
     events = async_capture_events(hass, EVENT_FAILED_LOGIN)
     emit_failed_login(RU_IP)
@@ -111,7 +111,7 @@ async def test_handle_foreign_country_ban_mode(hass, aioclient_mock) -> None:
 
 async def test_ban_mode_without_ban_manager_raises_issue(hass, aioclient_mock) -> None:
     aioclient_mock.get(CITY + RU_IP, json=_ru_city())
-    await setup_integration(hass, **{OPT_REACTION: "ban"})
+    await setup_integration(hass, **{OPT_REACTION: "ban", "ban_after": 1})
     set_ban_manager(hass, enabled=False)
     events = async_capture_events(hass, EVENT_FAILED_LOGIN)
     emit_failed_login(RU_IP)
@@ -127,7 +127,7 @@ async def test_protected_login_ip_not_banned(hass, aioclient_mock) -> None:
     token = await hass.auth.async_create_refresh_token(user, "https://example.com/")
     token.last_used_ip = RU_IP
     token.last_used_at = dt_util.utcnow()
-    await setup_integration(hass, **{OPT_REACTION: "ban"})
+    await setup_integration(hass, **{OPT_REACTION: "ban", "ban_after": 1})
     set_ban_manager(hass)
     events = async_capture_events(hass, EVENT_FAILED_LOGIN)
     emit_failed_login(RU_IP)
@@ -139,7 +139,7 @@ async def test_protected_login_ip_not_banned(hass, aioclient_mock) -> None:
 async def test_lookup_failure_still_notifies(hass, aioclient_mock) -> None:
     aioclient_mock.get(CITY + RU_IP, exc=TimeoutError())
     events = async_capture_events(hass, EVENT_FAILED_LOGIN)
-    await setup_integration(hass, **{OPT_REACTION: "ban"})
+    await setup_integration(hass, **{OPT_REACTION: "ban", "ban_after": 1})
     emit_failed_login(RU_IP)
     await hass.async_block_till_done()
     assert events[0].data["lookup_error"] == "timeout"
@@ -151,7 +151,7 @@ async def test_lookup_failure_still_notifies(hass, aioclient_mock) -> None:
 
 async def test_local_ip_notification_hints_proxy(hass, aioclient_mock) -> None:
     events = async_capture_events(hass, EVENT_FAILED_LOGIN)
-    await setup_integration(hass, **{OPT_REACTION: "ban"})
+    await setup_integration(hass, **{OPT_REACTION: "ban", "ban_after": 1})
     emit_failed_login("172.30.32.2")
     await hass.async_block_till_done()
     assert aioclient_mock.call_count == 0

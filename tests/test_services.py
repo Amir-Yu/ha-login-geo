@@ -9,7 +9,7 @@ from custom_components.login_geo.const import DOMAIN
 
 from .helpers import CITY, fx, setup_integration
 
-IL_IP = "147.234.101.244"
+IL_IP = "8.8.4.4"
 
 
 async def test_lookup_ip_returns_response(hass, aioclient_mock) -> None:
@@ -19,7 +19,7 @@ async def test_lookup_ip_returns_response(hass, aioclient_mock) -> None:
         DOMAIN, "lookup_ip", {"ip": IL_IP}, blocking=True, return_response=True
     )
     assert resp["country_iso"] == "IL"
-    assert resp["asn"] == 8551
+    assert resp["asn"] == 64500
 
 
 async def test_lookup_ip_invalid_ip(hass) -> None:

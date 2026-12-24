@@ -38,7 +38,8 @@
           "trip_days": "Days a trip country stays allowed after the person leaves",
           "use_login_ips": "Also allow countries that users recently logged in from",
           "extra_countries": "Always-allowed extra countries",
-          "reaction": "Failed login from a country that is not allowed"
+          "reaction": "Failed login from a country that is not allowed",
+          "ban_after": "Failed logins within an hour before banning"
         },
         "data_description": {
           "street_map": "Home Assistant downloads a few map tiles of the area and draws the pin itself; your browser never contacts OpenStreetMap. Off, or if the tiles cannot be fetched, an offline border map is shown.",
@@ -83,6 +84,10 @@
     "home_country_missing": {
       "title": "Login Geo needs your home country",
       "description": "Your home country is always on Login Geo's allow-list, but it is not set. Set it under Settings > System > General."
+    },
+    "quota_exhausted": {
+      "title": "Login Geo used up today's MaxMind lookups",
+      "description": "Until tomorrow (UTC), new addresses cannot be located, so Login Geo does not ban them. A flood of failed logins from many addresses can cause this; check your logs."
     },
     "ban_unavailable": {
       "title": "Login Geo cannot ban IPs",

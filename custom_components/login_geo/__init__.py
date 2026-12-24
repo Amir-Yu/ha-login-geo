@@ -82,6 +82,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: LoginGeoConfigEntry) ->
         return False
     data = entry.runtime_data
     data.watcher.stop()
+    data.processor.stop()
     data.allowlist.async_stop()
     await data.allowlist.async_save()
     await data.processor.async_save()

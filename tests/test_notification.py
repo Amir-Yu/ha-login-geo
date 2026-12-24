@@ -8,10 +8,10 @@ from custom_components.login_geo.processor import LoginReport
 
 def _city() -> LoginReport:
     return LoginReport(
-        ip="147.234.101.244", country="Israel", country_iso="IL", continent="Asia",
+        ip="8.8.4.4", country="Israel", country_iso="IL", continent="Asia",
         region="Tel Aviv", city="Tel Aviv", accuracy_km=20, latitude=32.08,
-        longitude=34.78, network="147.234.0.0/16", asn=8551,
-        as_org="Bezeq International Ltd.", registered_country="Israel",
+        longitude=34.78, network="8.8.4.0/24", asn=64500,
+        as_org="Example ISP Ltd.", registered_country="Israel",
         url="/auth/token", user_agent="curl/8.0", allowed=True, allowed_countries=["IL"],
     )
 
@@ -20,10 +20,10 @@ def test_format_city_detail() -> None:
     title, msg = format_notification(_city())
     assert title == "Failed login from Israel (IL)"
     assert "Tel Aviv" in msg and "±20 km" in msg
-    assert "AS8551" in msg and "Bezeq" in msg
-    assert "147.234.0.0/16" in msg
+    assert "AS64500" in msg and "Example ISP" in msg
+    assert "8.8.4.0/24" in msg
     assert "openstreetmap.org/?mlat=32.08&mlon=34.78" in msg
-    assert "abuseipdb.com/check/147.234.101.244" in msg
+    assert "abuseipdb.com/check/8.8.4.4" in msg
     assert "/auth/token" in msg and "curl/8.0" in msg
     assert "Allowed country" in msg
     assert "<table>" in msg and "🇮🇱" in msg

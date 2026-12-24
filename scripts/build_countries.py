@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import tempfile
 import urllib.request
@@ -20,9 +21,10 @@ import shapely
 from shapely.geometry import mapping, shape
 
 SOURCE_URL = (
-    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/"
+    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/ca96624a56bd078437bca8184e78163e5039ad19/"
     "geojson/ne_10m_admin_0_countries.geojson"
 )
+SOURCE_SHA256 = "239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255"
 OUT = (
     Path(__file__).resolve().parent.parent
     / "custom_components/login_geo/data/countries.geojson.gz"
@@ -89,6 +91,8 @@ def main() -> None:
         source = tmp / "ne_10m_admin_0_countries.geojson"
         print(f"Downloading {SOURCE_URL}")
         urllib.request.urlretrieve(SOURCE_URL, source)  # noqa: S310
+        if hashlib.sha256(source.read_bytes()).hexdigest() != SOURCE_SHA256:
+            raise SystemExit("Downloaded borders do not match the pinned checksum")
     size = build(source, args.tolerance)
     print(f"Wrote {OUT} ({size / 1024:.0f} KiB)")
 

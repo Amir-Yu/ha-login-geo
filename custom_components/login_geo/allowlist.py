@@ -61,8 +61,6 @@ class AllowEntry:
         return {
             "iso": self.iso,
             "source": self.source,
-            "who": self.who,
-            "last_seen": self.last_seen.isoformat() if self.last_seen else None,
             "expires": self.expires.isoformat() if self.expires else None,
         }
 

@@ -18,21 +18,21 @@ from custom_components.login_geo.log_watch import FailedLoginWatcher, parse_logi
 # Copied from homeassistant/components/http/ban.py (process_wrong_login), HA 2026.10.4
 CURRENT_HA_LINE = (
     "Login attempt or request with invalid authentication from"
-    " 147-234-101-244.example.net (147.234.101.244)."
+    " 8-8-4-4.example.net (8.8.4.4)."
     " Requested URL: '/auth/login_flow/abc'."
     " (Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15)"
 )
 NOTIFICATION_LINE = (
-    "Login attempt or request with invalid authentication from 147.234.101.244"
-    " (147.234.101.244). See the log for details."
+    "Login attempt or request with invalid authentication from 8.8.4.4"
+    " (8.8.4.4). See the log for details."
 )
 
 
 def test_parse_current_format() -> None:
     fl = parse_login_line(CURRENT_HA_LINE)
     assert fl is not None
-    assert fl.ip == "147.234.101.244"
-    assert fl.host == "147-234-101-244.example.net"
+    assert fl.ip == "8.8.4.4"
+    assert fl.host == "8-8-4-4.example.net"
     assert fl.url == "/auth/login_flow/abc"
     assert fl.user_agent == "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15"
     assert fl.source == "log"
@@ -41,7 +41,7 @@ def test_parse_current_format() -> None:
 def test_parse_without_url_and_ua() -> None:
     fl = parse_login_line(NOTIFICATION_LINE)
     assert fl is not None
-    assert fl.ip == "147.234.101.244"
+    assert fl.ip == "8.8.4.4"
     assert fl.url is None and fl.user_agent is None
 
 
@@ -86,8 +86,8 @@ async def test_watcher_calls_on_new_then_repeat(
     log.warning(CURRENT_HA_LINE)
     await hass.async_block_till_done()
     assert on_new.await_count == 1
-    assert on_new.await_args.args[0].ip == "147.234.101.244"
-    on_repeat.assert_called_once_with("147.234.101.244")
+    assert on_new.await_args.args[0].ip == "8.8.4.4"
+    on_repeat.assert_called_once_with("8.8.4.4")
     freezer.tick(timedelta(seconds=31))
     log.warning(CURRENT_HA_LINE)
     await hass.async_block_till_done()

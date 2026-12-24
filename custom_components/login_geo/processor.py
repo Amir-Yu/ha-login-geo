@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from collections import deque
 from dataclasses import dataclass, field, fields
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components import persistent_notification
@@ -13,14 +15,19 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .allowlist import AllowList
 from .const import (
+    BAN_WINDOW,
     DOMAIN,
     EVENT_FAILED_LOGIN,
+    MAX_BANS_PER_HOUR,
     NOTIFICATION_ID,
+    NOTIFY_DEBOUNCE,
+    OPT_BAN_AFTER,
     OPT_DETAIL,
     OPT_REACTION,
     OPT_REPLACE_NOTIFICATION,
@@ -37,7 +44,7 @@ from .ha_compat import (
     protected_ips_known,
 )
 from .geo_offline import async_get_locator
-from .log_watch import FailedLogin
+from .log_watch import FailedLogin, clean_url
 from .map_render import render_map_svg, svg_data_uri
 from .tile_map import TileMapper
 from .maxmind import GeoResult, MaxMindClient, is_local_ip
@@ -63,6 +70,7 @@ class LoginReport(GeoResult):
     banned: bool = False
     time: datetime | None = None
     attempts: int = 1
+    verified: bool = False  # IP came from the request itself
 
     def event_data(self) -> dict[str, Any]:
         """Exactly the spec 6.9 event fields."""
@@ -88,6 +96,7 @@ class LoginReport(GeoResult):
         """Inverse of as_store (ignores unknown keys)."""
         known = {f.name for f in fields(cls)}
         values = {k: v for k, v in data.items() if k in known}
+        values["url"] = clean_url(values.get("url"))
         values["time"] = (
             dt_util.parse_datetime(values["time"]) if values.get("time") else None
         )
@@ -146,6 +155,11 @@ class LoginProcessor:
         self._recent: dict[str, LoginReport] = {}
         self._maps: dict[tuple[float, float], str] = {}
         self._tiles = TileMapper(async_get_clientsession(hass), hass.async_add_executor_job)
+        self._failures: dict[str, deque[datetime]] = {}
+        self._bans: deque[datetime] = deque()
+        self._tasks: set[asyncio.Task] = set()
+        self._posted: tuple[str, datetime] | None = None
+        self._cancel_post = None
 
     # ---- stats storage -------------------------------------------------
     async def async_load(self) -> None:
@@ -188,10 +202,20 @@ class LoginProcessor:
             ir.async_delete_issue(self.hass, DOMAIN, "ban_unavailable")
         return available
 
+    @callback
+    def stop(self) -> None:
+        """Drop pending work on unload."""
+        if self._cancel_post is not None:
+            self._cancel_post()
+            self._cancel_post = None
+        for task in list(self._tasks):
+            task.cancel()
+
     # ---- main flow -----------------------------------------------------
     async def handle(self, failed: FailedLogin) -> LoginReport:
         """Process a new failed login. Never raises."""
         now = dt_util.utcnow()
+        self._record_failure(failed.ip, now)
         try:
             report = await self._build(failed, now)
         except Exception:
@@ -206,6 +230,7 @@ class LoginProcessor:
                 user_agent=failed.user_agent,
                 time=now,
             )
+        self._check_quota_issue(report)
         self._recent[failed.ip] = report
         if len(self._recent) > 500:
             self._recent.pop(next(iter(self._recent)))
@@ -233,43 +258,104 @@ class LoginProcessor:
             allowed=allowed,
             allowed_countries=self.allowlist.iso_list(now),
             time=now,
+            verified=failed.verified,
         )
-        reaction = get_option(self.entry, OPT_REACTION)
-        if reaction == REACTION_BAN and allowed is False and not report.local:
-            if failed.suspicious:
-                _LOGGER.warning(
-                    "Login Geo: not banning %s, its reverse-DNS name looks crafted (%s)",
-                    report.ip,
-                    failed.host,
-                )
-            elif not self.allowlist.has_anchor():
-                _LOGGER.warning(
-                    "Login Geo: not banning %s, the allow-list has no home country, "
-                    "manual country or located person yet",
-                    report.ip,
-                )
-            elif self.check_ban_issue():
-                protected = await login_ips(self.hass, None)
-                if should_ban(
-                    report,
-                    reaction,
-                    protected,
-                    protected_ips_known(self.hass),
-                    is_banned(self.hass, report.ip),
-                ):
-                    report.banned = await ban_ip(self.hass, report.ip)
-                    if report.banned:
-                        _LOGGER.warning(
-                            "Login Geo banned %s (%s): failed login from a country "
-                            "that is not on the allow-list",
-                            report.ip,
-                            report.country_iso,
-                        )
+        await self._maybe_ban(report)
         return report
+
+    def _record_failure(self, ip: str, now: datetime) -> None:
+        if len(self._failures) >= 1000:
+            self._failures = {
+                k: v for k, v in self._failures.items() if now - v[-1] < BAN_WINDOW
+            }
+            while len(self._failures) >= 1000:
+                self._failures.pop(next(iter(self._failures)))
+        times = self._failures.setdefault(ip, deque(maxlen=100))
+        times.append(now)
+
+    def _enough_failures(self, ip: str) -> bool:
+        now = dt_util.utcnow()
+        recent = sum(now - t < BAN_WINDOW for t in self._failures.get(ip, ()))
+        return recent >= get_option(self.entry, OPT_BAN_AFTER)
+
+    def _wants_ban(self, report: LoginReport) -> bool:
+        return (
+            get_option(self.entry, OPT_REACTION) == REACTION_BAN
+            and report.allowed is False
+            and not report.local
+            and not report.banned
+            and self._enough_failures(report.ip)
+        )
+
+    async def _maybe_ban(self, report: LoginReport) -> None:
+        if not self._wants_ban(report):
+            return
+        if not report.verified:
+            _LOGGER.warning(
+                "Login Geo: not banning %s, the address was read from log text, "
+                "not from the request",
+                report.ip,
+            )
+        elif not self.allowlist.has_anchor():
+            _LOGGER.warning(
+                "Login Geo: not banning %s, the allow-list has no home country, "
+                "manual country or located person yet",
+                report.ip,
+            )
+        elif self.check_ban_issue():
+            protected = await login_ips(self.hass, None)
+            if not should_ban(
+                report,
+                REACTION_BAN,
+                protected,
+                protected_ips_known(self.hass),
+                is_banned(self.hass, report.ip),
+            ):
+                return
+            now = dt_util.utcnow()
+            while self._bans and now - self._bans[0] >= timedelta(hours=1):
+                self._bans.popleft()
+            if len(self._bans) >= MAX_BANS_PER_HOUR:
+                _LOGGER.warning(
+                    "Login Geo: not banning %s, already banned %s addresses this hour",
+                    report.ip,
+                    MAX_BANS_PER_HOUR,
+                )
+                return
+            self._bans.append(now)
+            report.banned = await ban_ip(self.hass, report.ip)
+            if report.banned:
+                _LOGGER.warning(
+                    "Login Geo banned %s (%s): failed logins from a country "
+                    "that is not on the allow-list",
+                    report.ip,
+                    report.country_iso,
+                )
+
+    async def _ban_repeat(self, report: LoginReport) -> None:
+        await self._maybe_ban(report)
+        if report.banned:
+            self._notify(report)
+            self._changed()
+
+    @callback
+    def _check_quota_issue(self, report: LoginReport) -> None:
+        if report.error == "quota_exhausted":
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                "quota_exhausted",
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="quota_exhausted",
+            )
+        elif report.error is None and not report.local:
+            ir.async_delete_issue(self.hass, DOMAIN, "quota_exhausted")
 
     @callback
     def on_repeat(self, ip: str) -> None:
         """Another attempt from an IP processed moments ago."""
+        self._record_failure(ip, dt_util.utcnow())
         report = self._recent.get(ip)
         if report is None:
             report = LoginReport(ip=ip, local=is_local_ip(ip), time=dt_util.utcnow())
@@ -277,8 +363,13 @@ class LoginProcessor:
         report.attempts += 1
         self._count(report)
         # HA has just replaced the notification with its plain one again.
-        self._notify(report)
+        self._renotify(report)
         self._changed()
+        if self._wants_ban(report):
+            task = self.hass.async_create_task(self._ban_repeat(report), eager_start=True)
+            if not task.done():
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
 
     # ---- helpers -------------------------------------------------------
     def _count(self, report: LoginReport) -> None:
@@ -317,12 +408,38 @@ class LoginProcessor:
             self._maps.pop(next(iter(self._maps)))
         self._maps[key] = uri
 
-    def _notify(self, report: LoginReport) -> None:
+    def _renotify(self, report: LoginReport) -> None:
+        """Repost at once, but send the (large) map at most once per debounce."""
+        posted = self._posted
+        if (
+            posted is None
+            or posted[0] != report.ip
+            or dt_util.utcnow() - posted[1] >= NOTIFY_DEBOUNCE
+        ):
+            self._notify(report)
+            return
+        self._notify(report, with_map=False)
+        if self._cancel_post is None:
+
+            @callback
+            def _post(_now: datetime) -> None:
+                self._cancel_post = None
+                self._notify(report)
+
+            self._cancel_post = async_call_later(self.hass, NOTIFY_DEBOUNCE, _post)
+
+    def _notify(self, report: LoginReport, with_map: bool = True) -> None:
         if not get_option(self.entry, OPT_REPLACE_NOTIFICATION):
             return
         from .notification import format_notification  # noqa: PLC0415
 
-        map_uri = self._maps.get((report.latitude, report.longitude))
+        map_uri = None
+        if with_map:
+            if self._cancel_post is not None:  # a delayed repost is now stale
+                self._cancel_post()
+                self._cancel_post = None
+            map_uri = self._maps.get((report.latitude, report.longitude))
+            self._posted = (report.ip, dt_util.utcnow())
         title, message = format_notification(report, map_uri)
         persistent_notification.async_create(self.hass, message, title, NOTIFICATION_ID)
 

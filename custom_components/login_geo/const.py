@@ -21,6 +21,7 @@ OPT_TRIP_DAYS = "trip_days"
 OPT_EXTRA_COUNTRIES = "extra_countries"
 OPT_REACTION = "reaction"
 OPT_STREET_MAP = "street_map"
+OPT_BAN_AFTER = "ban_after"
 
 DETAIL_CITY = "city"
 DETAIL_COUNTRY = "country"
@@ -36,6 +37,7 @@ DEFAULTS: dict[str, Any] = {
     OPT_TRIP_DAYS: 7,
     OPT_EXTRA_COUNTRIES: [],
     OPT_REACTION: REACTION_NOTIFY,
+    OPT_BAN_AFTER: 3,
 }
 
 EVENT_FAILED_LOGIN = "login_geo_failed_login"
@@ -43,6 +45,12 @@ SIGNAL_UPDATED = "login_geo_updated"
 NOTIFICATION_ID = "http-login"
 
 DAILY_LIMIT = 1000
+# Failed logins may not burn the whole daily quota in one burst.
+LOOKUPS_PER_MINUTE = 20
+# Keeps a rotating-address flood from filling ip_bans.yaml.
+MAX_BANS_PER_HOUR = 50
+BAN_WINDOW = timedelta(hours=1)
+NOTIFY_DEBOUNCE = timedelta(seconds=5)
 NON_LOGIN_CUTOFF = 900
 CACHE_TTL = timedelta(hours=24)
 DEDUP_WINDOW = timedelta(seconds=30)

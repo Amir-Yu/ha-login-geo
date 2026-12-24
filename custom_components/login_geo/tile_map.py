@@ -34,6 +34,7 @@ WIDTH = 600
 HEIGHT = 340
 MAX_MAPS_PER_HOUR = 12
 TILE_CACHE_SIZE = 96
+MAX_TILE_BYTES = 512 * 1024
 PIN = (42, 129, 203)
 ATTRIBUTION = "© OpenStreetMap contributors"
 
@@ -87,7 +88,7 @@ def compose(
         for y in range(int(top // TILE), int((top + HEIGHT) // TILE) + 1):
             data = tiles.get((zoom, x % n, y))
             if data is not None:
-                tile = Image.open(io.BytesIO(data)).convert("RGB")
+                tile = Image.open(io.BytesIO(data), formats=("PNG",)).convert("RGB")
                 canvas.paste(tile, (round(x * TILE - left), round(y * TILE - top)))
 
     cx, cy = WIDTH / 2, HEIGHT / 2
@@ -154,7 +155,12 @@ class TileMapper:
             timeout=TIMEOUT,
         ) as resp:
             resp.raise_for_status()
-            data = await resp.read()
+            body = bytearray()
+            async for chunk in resp.content.iter_chunked(65536):
+                body += chunk
+                if len(body) > MAX_TILE_BYTES:
+                    raise ValueError("map tile too large")
+            data = bytes(body)
         self._tiles[key] = data
         if len(self._tiles) > TILE_CACHE_SIZE:
             self._tiles.popitem(last=False)
